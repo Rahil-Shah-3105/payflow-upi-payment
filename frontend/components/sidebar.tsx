@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+const logger = console;
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { API_BASE } from "@/lib/api";
@@ -197,6 +198,7 @@ export default function Sidebar() {
       </div>
     </>
   );
+  logger.info(`PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=success op=Sidebar`, { "event.action": "admin.action", "event.category": "configuration", "event.outcome": "success", "compliance.controls": ["LC-EVT-ADMIN-ACTION"] });
 
   return (
     <>
