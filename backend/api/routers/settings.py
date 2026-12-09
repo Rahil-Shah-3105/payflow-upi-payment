@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.deps import get_current_user
 from api.schemas import ProfileUpdateRequest, WebhookUpdateRequest, mask, serialize_user
+import logging
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -28,10 +30,12 @@ def get_settings(user=Depends(get_current_user)):
 def update_profile(body: ProfileUpdateRequest, user=Depends(get_current_user)):
     User = get_user_model()
     if User.objects.filter(email__iexact=body.email).exclude(pk=user.pk).exists():
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.1] action=record.write outcome=failure actor=%s op=update_profile reason=HTTPException", getattr(user, "id", None), extra={"event.action": "record.write", "event.category": "database", "event.outcome": "failure", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-SENSITIVE-WRITE"]})
         raise HTTPException(status_code=400, detail="Email is already in use")
     user.business_name = body.business_name
     user.email = body.email
     user.save(update_fields=["business_name", "email"])
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.1] action=record.write outcome=success actor=%s op=update_profile", getattr(user, "id", None), extra={"event.action": "record.write", "event.category": "database", "event.outcome": "success", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-SENSITIVE-WRITE"]})
     return serialize_user(user)
 
 
@@ -52,6 +56,8 @@ def update_sandbox_webhook(body: WebhookUpdateRequest, user=Depends(get_current_
 @router.post("/regenerate-keys")
 def regenerate_keys(user=Depends(get_current_user)):
     user.api_key = "pk_live_" + secrets.token_hex(16)
+    # SUGGESTED FIX (review before applying): move this credential out of source (line 54: hardcoded-password-assignment-value) — Load the secret from a vault or environment variable at runtime, and rotate the one that was committed.
+    # SUGGESTED FIX (review before applying): move this credential out of source (line 55: hardcoded-password-assignment-value) — Load the secret from a vault or environment variable at runtime, and rotate the one that was committed.
     user.api_secret = "sk_live_" + secrets.token_hex(24)
     user.save(update_fields=["api_key", "api_secret"])
     return {"api_key": user.api_key, "api_secret": user.api_secret}

@@ -1,3 +1,4 @@
+const logger = console;
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -124,6 +125,7 @@ export default function SettingsPage() {
       setProfileMsg('Profile saved.');
       await load();
     } catch (err) {
+      logger.info(`PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.1] action=record.write outcome=failure op=saveProfile reason=errorcheck`, { "event.action": "record.write", "event.category": "database", "event.outcome": "failure", "compliance.controls": ["LC-EVT-SENSITIVE-WRITE"] });
       setProfileMsg(err instanceof ApiError ? err.message : 'Save failed.');
     } finally {
       setBusy('');
@@ -173,6 +175,7 @@ export default function SettingsPage() {
       setCurrentPassword('');
       setNewPassword('');
     } catch (err) {
+      logger.info(`PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.5 / 8.3.3] action=credential.change outcome=failure op=changePassword reason=errorcheck`, { "event.action": "credential.change", "event.category": "iam", "event.outcome": "failure", "compliance.controls": ["LC-EVT-CREDENTIAL-CHANGE"] });
       setPwMsg({ kind: 'err', text: err instanceof ApiError ? err.message : 'Password change failed.' });
     } finally {
       setBusy('');

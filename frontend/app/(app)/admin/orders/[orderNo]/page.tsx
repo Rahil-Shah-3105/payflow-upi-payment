@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+const logger = console;
 import { useParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { PageHeader, Spinner, StatusBadge, inr } from '@/components/ui';
@@ -78,6 +79,7 @@ export default function AdminOrderDetailPage() {
       setLogs(pickLogs(res));
       setError('');
     } catch (err: any) {
+      logger.info(`PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=failure op=AdminOrderDetailPage reason=any595a971`, { "event.action": "admin.action", "event.category": "configuration", "event.outcome": "failure", "compliance.controls": ["LC-EVT-ADMIN-ACTION"] });
       setError(err?.status === 404 ? 'Order not found.' : err?.message || 'Could not load order.');
       return;
     }
@@ -123,6 +125,7 @@ export default function AdminOrderDetailPage() {
 
   const allLogs: WebhookLogRow[] = logs.length ? logs : pickLogs(debug);
 
+  logger.info(`PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=success op=AdminOrderDetailPage`, { "event.action": "admin.action", "event.category": "configuration", "event.outcome": "success", "compliance.controls": ["LC-EVT-ADMIN-ACTION"] });
   return (
     <div>
       <div className="mb-2">
