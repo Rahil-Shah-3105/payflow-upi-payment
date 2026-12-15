@@ -10,6 +10,8 @@ from pydantic import BaseModel, EmailStr, Field
 from api.merchant_auth import get_api_merchant
 from api.schemas import serialize_account, serialize_order
 from api.services.qr import upi_intent
+import logging
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1", tags=["merchant-api"])
 
@@ -48,6 +50,7 @@ def create_order(body: ApiOrderCreateRequest, merchant=Depends(get_api_merchant)
     if account is None:
         account = user.payment_accounts.filter(is_active=True).first()
     if account is None:
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=failure op=create_order reason=HTTPException", extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "failure", "compliance.controls": ["LC-EVT-PAYMENT"]})
         raise HTTPException(status_code=400, detail="No active payment account")
 
     order = user.orders.create(
@@ -61,7 +64,9 @@ def create_order(body: ApiOrderCreateRequest, merchant=Depends(get_api_merchant)
         status="pending",
         expires_at=timezone.now() + timedelta(minutes=body.expiry_minutes),
     )
-    return _order_response(order)
+    result = _order_response(order)
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=success op=create_order", extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "success", "compliance.controls": ["LC-EVT-PAYMENT"]})
+    return result
 
 
 @router.get("/orders")

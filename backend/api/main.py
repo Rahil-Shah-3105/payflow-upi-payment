@@ -20,6 +20,8 @@ from api.routers import (  # noqa: E402
     sandbox,
     settings,
 )
+import logging
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="UPI Gateway API", version="1.0.0")
 
