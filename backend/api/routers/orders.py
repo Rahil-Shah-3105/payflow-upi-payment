@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.deps import get_current_user
 from api.schemas import MarkPaidRequest, OrderCreateRequest, serialize_order
+import logging
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
@@ -53,6 +55,7 @@ def create_order(body: OrderCreateRequest, user=Depends(get_current_user)):
     if account is None:
         account = user.payment_accounts.filter(is_active=True).first()
     if account is None:
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=failure actor=%s op=create_order reason=HTTPException", getattr(user, "id", None), extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "failure", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-PAYMENT"]})
         raise HTTPException(status_code=400, detail="Add an active UPI account before creating orders")
 
     order = user.orders.create(
@@ -66,7 +69,9 @@ def create_order(body: OrderCreateRequest, user=Depends(get_current_user)):
         status="pending",
         expires_at=timezone.now() + timedelta(minutes=body.expiry_minutes),
     )
-    return serialize_order(order)
+    result = serialize_order(order)
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=success actor=%s op=create_order", getattr(user, "id", None), extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "success", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-PAYMENT"]})
+    return result
 
 
 @router.get("/{order_no}")
@@ -78,6 +83,7 @@ def get_order(order_no: str, user=Depends(get_current_user)):
 def approve_utr(order_no: str, user=Depends(get_current_user)):
     order = _get_order(user, order_no)
     if order.status != "review":
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=failure actor=%s op=approve_utr reason=HTTPException", getattr(user, "id", None), extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "failure", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-PAYMENT"]})
         raise HTTPException(status_code=400, detail="Order is not awaiting review")
     order.status = "paid"
     order.utr = order.customer_utr
@@ -86,25 +92,31 @@ def approve_utr(order_no: str, user=Depends(get_current_user)):
     from api.services.webhooks import dispatch_order_webhook
 
     dispatch_order_webhook(order, "order.paid")
-    return serialize_order(order)
+    result = serialize_order(order)
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=success actor=%s op=approve_utr", getattr(user, "id", None), extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "success", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-PAYMENT"]})
+    return result
 
 
 @router.post("/{order_no}/reject-utr")
 def reject_utr(order_no: str, user=Depends(get_current_user)):
     order = _get_order(user, order_no)
     if order.status != "review":
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=failure actor=%s op=reject_utr reason=HTTPException", getattr(user, "id", None), extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "failure", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-PAYMENT"]})
         raise HTTPException(status_code=400, detail="Order is not awaiting review")
     order.status = "pending"
     order.customer_utr = ""
     order.utr_submitted_at = None
     order.save(update_fields=["status", "customer_utr", "utr_submitted_at"])
-    return serialize_order(order)
+    result = serialize_order(order)
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=success actor=%s op=reject_utr", getattr(user, "id", None), extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "success", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-PAYMENT"]})
+    return result
 
 
 @router.post("/{order_no}/mark-paid")
 def mark_paid(order_no: str, body: MarkPaidRequest, user=Depends(get_current_user)):
     order = _get_order(user, order_no)
     if order.status == "paid":
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=failure actor=%s op=mark_paid reason=HTTPException", getattr(user, "id", None), extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "failure", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-PAYMENT"]})
         raise HTTPException(status_code=400, detail="Order is already paid")
     order.status = "paid"
     if body.utr:
@@ -116,7 +128,9 @@ def mark_paid(order_no: str, body: MarkPaidRequest, user=Depends(get_current_use
     from api.services.webhooks import dispatch_order_webhook
 
     dispatch_order_webhook(order, "order.paid")
-    return serialize_order(order)
+    result = serialize_order(order)
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=success actor=%s op=mark_paid", getattr(user, "id", None), extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "success", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-PAYMENT"]})
+    return result
 
 
 @router.post("/{order_no}/recheck")

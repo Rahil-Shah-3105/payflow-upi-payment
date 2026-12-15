@@ -7,12 +7,15 @@ from pydantic import BaseModel, Field
 
 from api.deps import get_current_user
 from api.schemas import serialize_account, serialize_order, serialize_user
+import logging
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 def require_admin(user=Depends(get_current_user)):
     if not (user.is_staff or user.is_superuser):
+        logger.warning("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.4 / 7.2.1 / 7.2.2] action=access.decision outcome=failure actor=%s op=require_admin reason=HTTPException", getattr(user, "id", None), extra={"event.action": "access.decision", "event.category": "iam", "event.outcome": "failure", "user.id": getattr(user, "id", None), "compliance.controls": ["LC-EVT-AUTHZ-DECISION"]})
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
 
@@ -61,7 +64,7 @@ def list_merchants(q: str = "", page: int = 1, per_page: int = 20, admin=Depends
     per_page = max(1, min(per_page, 100))
     page = max(1, page)
     items = qs[(page - 1) * per_page : page * per_page]
-    return {
+    result = {
         "items": [
             {
                 **serialize_user(u),
@@ -76,6 +79,8 @@ def list_merchants(q: str = "", page: int = 1, per_page: int = 20, admin=Depends
         "page": page,
         "per_page": per_page,
     }
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=success op=list_merchants", extra={"event.action": "admin.action", "event.category": "configuration", "event.outcome": "success", "compliance.controls": ["LC-EVT-ADMIN-ACTION"]})
+    return result
 
 
 @router.post("/merchants/{user_id}/toggle")
@@ -86,6 +91,7 @@ def toggle_merchant(user_id: int, admin=Depends(require_admin)):
     User = get_user_model()
     user = User.objects.filter(pk=user_id).first()
     if user is None:
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=failure actor=%s op=toggle_merchant reason=HTTPException", user_id, extra={"event.action": "admin.action", "event.category": "configuration", "event.outcome": "failure", "user.id": user_id, "compliance.controls": ["LC-EVT-ADMIN-ACTION"]})
         raise HTTPException(status_code=404, detail="Merchant not found")
     user.is_merchant_active = not user.is_merchant_active
     user.save(update_fields=["is_merchant_active"])
@@ -94,7 +100,9 @@ def toggle_merchant(user_id: int, admin=Depends(require_admin)):
         action="merchant.toggle",
         meta={"user_id": user.id, "new_state": user.is_merchant_active},
     )
-    return serialize_user(user)
+    result = serialize_user(user)
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=success actor=%s op=toggle_merchant", user_id, extra={"event.action": "admin.action", "event.category": "configuration", "event.outcome": "success", "user.id": user_id, "compliance.controls": ["LC-EVT-ADMIN-ACTION"]})
+    return result
 
 
 @router.get("/orders")
@@ -135,17 +143,20 @@ def list_all_orders(
         "page": page,
         "per_page": per_page,
     }
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=success op=list_all_orders", extra={"event.action": "admin.action", "event.category": "configuration", "event.outcome": "success", "compliance.controls": ["LC-EVT-ADMIN-ACTION"]})
 
 
 @router.get("/orders/{order_no}")
 def admin_order_detail(order_no: str, admin=Depends(require_admin)):
     order = _get_order(order_no)
     logs = order.webhooklog_set.order_by("-created_at") if hasattr(order, "webhooklog_set") else []
-    return {
+    result = {
         **serialize_order(order),
         "merchant": serialize_user(order.user),
         "webhook_logs": [_serialize_webhook_log(l) for l in logs],
     }
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=success op=admin_order_detail", extra={"event.action": "admin.action", "event.category": "configuration", "event.outcome": "success", "compliance.controls": ["LC-EVT-ADMIN-ACTION"]})
+    return result
 
 
 @router.post("/orders/{order_no}/manual-payment-override")
@@ -154,6 +165,7 @@ def manual_payment_override(order_no: str, body: ManualOverrideRequest, admin=De
 
     order = _get_order(order_no)
     if order.status == "paid":
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=failure op=manual_payment_override reason=HTTPException", extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "failure", "compliance.controls": ["LC-EVT-PAYMENT"]})
         raise HTTPException(status_code=400, detail="Order is already paid")
     order.status = "paid"
     if body.utr:
@@ -170,14 +182,17 @@ def manual_payment_override(order_no: str, body: ManualOverrideRequest, admin=De
     from api.services.webhooks import dispatch_order_webhook
 
     dispatch_order_webhook(order, "order.paid")
-    return serialize_order(order)
+    result = serialize_order(order)
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=success op=manual_payment_override", extra={"event.action": "admin.action", "event.category": "configuration", "event.outcome": "success", "compliance.controls": ["LC-EVT-ADMIN-ACTION"]})
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=success op=manual_payment_override", extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "success", "compliance.controls": ["LC-EVT-PAYMENT"]})
+    return result
 
 
 @router.get("/transaction-debugger/{order_no}")
 def transaction_debugger(order_no: str, admin=Depends(require_admin)):
     order = _get_order(order_no)
     logs = order.webhooklog_set.order_by("-created_at") if hasattr(order, "webhooklog_set") else []
-    return {
+    result = {
         "order": serialize_order(order),
         "payment_account": serialize_account(order.payment_account) if order.payment_account else None,
         "merchant": serialize_user(order.user),
@@ -189,3 +204,5 @@ def transaction_debugger(order_no: str, admin=Depends(require_admin)):
             "expires_at": order.expires_at.isoformat() if order.expires_at else None,
         },
     }
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1.2 / 8.2.2 / 8.6.1 / 7.2.6] action=admin.action outcome=success op=transaction_debugger", extra={"event.action": "admin.action", "event.category": "configuration", "event.outcome": "success", "compliance.controls": ["LC-EVT-ADMIN-ACTION"]})
+    return result

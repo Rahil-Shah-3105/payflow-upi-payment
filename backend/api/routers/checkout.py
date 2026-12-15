@@ -6,6 +6,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from api.schemas import UtrSubmitRequest
+import logging
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/pay", tags=["checkout"])
 
@@ -63,6 +65,7 @@ def public_status(order_no: str):
 def submit_utr(order_no: str, body: UtrSubmitRequest):
     order = _get_order(order_no)
     if order.status not in ("pending", "expired"):
+        logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=failure op=submit_utr reason=HTTPException", extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "failure", "compliance.controls": ["LC-EVT-PAYMENT"]})
         raise HTTPException(status_code=400, detail="This order no longer accepts UTR submissions")
     order.status = "review"
     order.customer_utr = body.utr
@@ -71,6 +74,7 @@ def submit_utr(order_no: str, body: UtrSubmitRequest):
     from api.services.webhooks import dispatch_order_webhook
 
     dispatch_order_webhook(order, "order.review")
+    logger.info("PCI-AUDIT [PCI-DSS 4.0.1 Req. 10.2.1] action=payment.transaction outcome=success op=submit_utr", extra={"event.action": "payment.transaction", "event.category": "process", "event.outcome": "success", "compliance.controls": ["LC-EVT-PAYMENT"]})
     return {"status": order.status}
 
 
